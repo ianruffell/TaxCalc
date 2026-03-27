@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UK Salary Calculator</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <nav class="top-nav" aria-label="Calculators">
+          <a class="nav-link" href="./index.html">Retirement planner</a>
+          <a class="nav-link active" href="./salary.html">Salary calculator</a>
+        </nav>
+        <div>
+          <p class="eyebrow">Payroll-style take-home estimate</p>
+          <p class="hero-copy">
+            Estimate annual net pay, income tax and employee National Insurance from salary, employee pension
+            deductions and pension salary sacrifice.
+          </p>
+        </div>
+        <div class="hero-badge">
+          <span>Official thresholds</span>
+          <strong>Tax and NI calculator</strong>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel form-panel">
+          <form id="salary-form">
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Pay details</h2>
+                <p>Enter annual values before tax.</p>
+              </div>
+              <label>
+                <span>Annual salary</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="annualSalary" min="0" step="100" value="55000" />
+                </div>
+              </label>
+              <label>
+                <span>Employee pension contribution</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="employeePension" min="0" step="100" value="2750" />
+                </div>
+              </label>
+              <label>
+                <span>Pension salary sacrifice</span>
+                <div class="percent-input">
+                  <input type="number" name="salarySacrificePercent" min="0" max="100" step="0.1" value="4.5" />
+                  <span>%</span>
+                </div>
+              </label>
+              <label>
+                <span>Private medical taxable value</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="privateMedicalBenefit" min="0" step="10" value="0" />
+                </div>
+              </label>
+            </section>
+
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Tax settings</h2>
+                <p>Uses standard PAYE thresholds and NI category A.</p>
+              </div>
+              <label>
+                <span>Tax region</span>
+                <select name="taxRegion">
+                  <option value="rUK" selected>England, Wales or Northern Ireland</option>
+                  <option value="scotland">Scotland</option>
+                </select>
+              </label>
+              <label>
+                <span>Tax year</span>
+                <select name="taxYear">
+                  <option value="2025_26">2025/26</option>
+                  <option value="2026_27" selected>2026/27</option>
+                </select>
+              </label>
+            </section>
+          </form>
+
+          <div class="assumption-note">
+            <strong>Assumptions:</strong>
+            This page assumes a standard personal allowance, employee NIC category A, annualised payroll, no student
+            loans, and employee pension deductions under a net pay arrangement. Salary sacrifice is entered as a
+            percentage of salary and is treated as reducing both taxable pay and NI-able pay. Private medical is treated
+            as a taxable benefit for income tax only, using the annual taxable value you enter.
+          </div>
+        </aside>
+
+        <section class="results">
+          <div class="panel table-panel">
+            <div class="chart-header">
+              <div>
+                <p class="eyebrow">Monthly Guide</p>
+              </div>
+              <div>
+                <button type="button" id="salary-reset-button" class="ghost-button">Reset defaults</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Annual</th>
+                    <th>Monthly</th>
+                  </tr>
+                </thead>
+                <tbody id="salary-table-body"></tbody>
+              </table>
+            </div>
+            <div class="metrics-grid" id="salary-metrics-grid"></div>
+          </div>
+
+          <div class="panel summary-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Suggestions</p>
+              </div>
+              <p class="chart-note">Tax-aware salary sacrifice ideas based on your current thresholds.</p>
+            </div>
+            <div class="suggestions-grid" id="salary-suggestions"></div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="chart-header">
+              <div>
+                <p class="eyebrow">Salary Sacrifice Impact</p>
+              </div>
+              <p class="chart-note">Shows how take-home pay, tax, NI and pension funding change as salary sacrifice percentage moves.</p>
+            </div>
+            <div id="salary-sacrifice-chart" class="chart-surface" aria-label="Salary sacrifice comparison chart"></div>
+          </div>
+
+          <div class="panel summary-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Payroll Breakdown</p>
+              </div>
+              <p class="chart-note">Annual view using the selected tax year and tax region.</p>
+            </div>
+            <div class="breakdown-card">
+              <div class="breakdown-list" id="salary-breakdown-list"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./salary.js"></script>
+  </body>
+</html>

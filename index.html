@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UK Retirement Planner</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <nav class="top-nav" aria-label="Calculators">
+          <a class="nav-link active" href="./index.html">Retirement planner</a>
+          <a class="nav-link" href="./salary.html">Salary calculator</a>
+        </nav>
+        <div class="hero-copy-wrap">
+          <p class="eyebrow">Retirement modelling in today's money</p>
+          <p class="hero-copy">
+            Model contributions, retirement spending, tax-free cash, state pension, income tax and investment outcomes
+            with cautious, expected and optimistic projections.
+          </p>
+        </div>
+        <div class="hero-badge">
+          <span>UK-focused assumptions</span>
+          <strong>Interactive planner</strong>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel form-panel">
+          <form id="planner-form">
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Life stages</h2>
+                <p>Set the timeline for saving and retirement.</p>
+              </div>
+              <label>
+                <span>Planning for</span>
+                <select name="householdMode">
+                  <option value="single" selected>One person</option>
+                  <option value="couple">Married couple / civil partners</option>
+                </select>
+              </label>
+              <label>
+                <span>Current age</span>
+                <input type="number" name="currentAge" min="18" max="75" value="40" />
+              </label>
+              <label>
+                <span>Retirement age</span>
+                <input type="number" name="retirementAge" min="40" max="80" value="67" />
+              </label>
+              <label>
+                <span>Planning end age</span>
+                <input type="number" name="endAge" min="60" max="100" value="95" />
+              </label>
+              <label>
+                <span>State pension start age</span>
+                <input type="number" name="statePensionAge" min="60" max="80" value="67" />
+              </label>
+            </section>
+
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Pension pot</h2>
+                <p>Enter the current pension and how much you still plan to add.</p>
+              </div>
+              <label>
+                <span>Current pension fund value</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="currentPot" min="0" step="1000" value="180000" />
+                </div>
+              </label>
+              <label>
+                <span>Annual contribution</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="annualContribution" min="0" step="500" value="12000" />
+                </div>
+              </label>
+              <label>
+                <span>Existing ISA or other retirement savings</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="otherSavings" min="0" step="1000" value="25000" />
+                </div>
+              </label>
+              <label>
+                <span>Tax-free cash at retirement</span>
+                <div class="percent-input">
+                  <input type="number" name="lumpSumPercent" min="0" max="25" step="1" value="25" />
+                  <span>%</span>
+                </div>
+              </label>
+            </section>
+
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Income goals</h2>
+                <p>Use annual figures in today's pounds and target spendable income after tax. In couple mode, enter household totals.</p>
+              </div>
+              <label>
+                <span>Desired annual retirement spending after tax</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="targetIncome" min="0" step="1000" value="36000" />
+                </div>
+              </label>
+              <label>
+                <span>Expected annual state pension</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="statePensionIncome" min="0" step="100" value="11500" />
+                </div>
+              </label>
+              <label>
+                <span>Other guaranteed annual income</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="otherIncome" min="0" step="100" value="0" />
+                </div>
+              </label>
+            </section>
+
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Tax and assumptions</h2>
+                <p>OBR defaults are used for inflation and state pension uprating.</p>
+              </div>
+              <label>
+                <span>Tax region</span>
+                <select name="taxRegion">
+                  <option value="rUK" selected>England, Wales or Northern Ireland</option>
+                  <option value="scotland">Scotland</option>
+                </select>
+              </label>
+              <label>
+                <span>Tax-year basis</span>
+                <select name="taxYear">
+                  <option value="2025_26">2025/26</option>
+                  <option value="2026_27" selected>2026/27</option>
+                </select>
+              </label>
+              <label>
+                <span>Future tax threshold treatment</span>
+                <select name="taxThresholdMode">
+                  <option value="frozen" selected>Freeze bands in cash terms</option>
+                  <option value="cpi">Uprate bands with CPI</option>
+                </select>
+              </label>
+              <label>
+                <span>Long-run inflation after OBR horizon</span>
+                <div class="percent-input">
+                  <input type="number" name="longRunInflation" min="0" max="10" step="0.1" value="2.0" />
+                  <span>%</span>
+                </div>
+              </label>
+              <label>
+                <span>Long-run contribution growth after OBR horizon</span>
+                <div class="percent-input">
+                  <input type="number" name="longRunEarnings" min="0" max="10" step="0.1" value="2.4" />
+                  <span>%</span>
+                </div>
+              </label>
+            </section>
+
+            <section class="input-group">
+              <div class="section-heading">
+                <h2>Investment returns</h2>
+                <p>These remain editable, while inflation defaults come from OBR forecasts.</p>
+              </div>
+              <label>
+                <span>Pre-retirement growth</span>
+                <div class="percent-input">
+                  <input type="number" name="preGrowth" min="0" max="12" step="0.1" value="5.5" />
+                  <span>%</span>
+                </div>
+              </label>
+              <label>
+                <span>Post-retirement growth</span>
+                <div class="percent-input">
+                  <input type="number" name="postGrowth" min="0" max="12" step="0.1" value="4.5" />
+                  <span>%</span>
+                </div>
+              </label>
+              <label>
+                <span>Annual fees</span>
+                <div class="percent-input">
+                  <input type="number" name="fees" min="0" max="5" step="0.1" value="0.6" />
+                  <span>%</span>
+                </div>
+              </label>
+            </section>
+          </form>
+          <div class="assumption-note">
+            <strong>Note:</strong>
+            This planner is educational and uses simplified assumptions. It now estimates UK income tax on retirement
+            income, but it still does not model contribution allowances, National Insurance interactions or regulated
+            financial advice. In married-couple mode it treats the plan as a household model and splits taxable
+            retirement income evenly across two spouses for tax estimation.
+          </div>
+        </aside>
+
+        <section class="results">
+          <div class="panel summary-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Expected scenario</p>
+              </div>
+              <button type="button" id="reset-button" class="ghost-button">Reset defaults</button>
+            </div>
+            <div class="metrics-grid" id="metrics-grid"></div>
+          </div>
+
+          <div class="scenario-grid" id="scenario-grid"></div>
+
+          <div class="panel chart-panel">
+            <div class="chart-header">
+              <div>
+                <p class="eyebrow">Projection</p>
+              </div>
+              <p class="chart-note">Balances are shown in today's money after fees and OBR-based inflation.</p>
+            </div>
+            <div id="balance-chart" class="chart-surface" aria-label="Balance chart"></div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="chart-header">
+              <div>
+                <p class="eyebrow">Income mix</p>
+              </div>
+              <p class="chart-note">Shows after-tax spendable income from taxable sources plus tax-free savings.</p>
+            </div>
+            <div id="income-chart" class="chart-surface" aria-label="Income chart"></div>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="chart-header">
+              <div>
+                <p class="eyebrow">Timeline</p>
+              </div>
+              <p class="chart-note">A condensed year-by-year view for the expected scenario.</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Age</th>
+                    <th>Tax year</th>
+                    <th>Opening balance</th>
+                    <th>Contributions</th>
+                    <th>Drawdown</th>
+                    <th>Tax</th>
+                    <th>Net income</th>
+                    <th>Closing balance</th>
+                  </tr>
+                </thead>
+                <tbody id="timeline-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel summary-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">OBR Defaults</p>
+              </div>
+              <p class="chart-note">Using the selected tax-year basis as the start of the projection.</p>
+            </div>
+            <div class="obr-grid" id="obr-grid"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

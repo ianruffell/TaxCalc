@@ -1,0 +1,20 @@
+{
+  "name": "retirecalc-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "UK retirement and salary calculators packaged for iOS and Android with Capacitor.",
+  "scripts": {
+    "build:web": "node ./scripts/sync-web-assets.mjs",
+    "cap:sync": "npm run build:web && npx cap sync",
+    "cap:open:ios": "npm run cap:sync && npx cap open ios",
+    "cap:open:android": "npm run cap:sync && npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.2",
+    "@capacitor/core": "^7.4.2",
+    "@capacitor/ios": "^7.4.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.2"
+  }
+}

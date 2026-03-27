@@ -1,0 +1,6 @@
+{
+  "appId": "com.retirecalc.app",
+  "appName": "RetireCalc",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
