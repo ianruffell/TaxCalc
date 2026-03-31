@@ -17,6 +17,14 @@
   box-sizing: border-box;
 }
 
+.couple-only {
+  display: none;
+}
+
+#planner-form.is-couple .couple-only {
+  display: grid;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -77,21 +85,25 @@ body::before {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 24px;
-  align-items: flex-start;
+  gap: 18px 24px;
+  align-items: stretch;
   margin-bottom: 24px;
 }
 
 .hero-copy-wrap {
-  flex: 1;
+  flex: 1 1 420px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
 }
 
 .top-nav {
   width: 100%;
+  margin-bottom: 0;
 }
 
 .hero h1,
@@ -129,12 +141,6 @@ label span {
   color: var(--muted);
 }
 
-.hero-copy {
-  max-width: 62ch;
-  font-size: 1.02rem;
-  line-height: 1.65;
-}
-
 .hero-badge {
   min-width: 220px;
   padding: 18px 20px;
@@ -142,6 +148,7 @@ label span {
   border-radius: 20px;
   background: linear-gradient(180deg, rgba(216, 241, 239, 0.9), rgba(252, 247, 236, 0.85));
   box-shadow: var(--shadow);
+  align-self: center;
 }
 
 .hero-badge span,
@@ -162,8 +169,8 @@ label span {
 }
 
 .layout {
-  display: grid;
-  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: nowrap;
   gap: 22px;
   align-items: start;
 }
@@ -177,6 +184,7 @@ label span {
 }
 
 .form-panel {
+  flex: 0 1 clamp(320px, 30vw, 420px);
   padding: 22px;
   position: sticky;
   top: 20px;
@@ -282,6 +290,8 @@ select:focus {
 
 .results {
   display: grid;
+  flex: 1 1 780px;
+  min-width: 0;
   gap: 22px;
 }
 
@@ -502,6 +512,12 @@ td {
   font-size: 0.92rem;
 }
 
+#age-column-heading,
+#timeline-body td:first-child {
+  min-width: 96px;
+  white-space: nowrap;
+}
+
 tbody tr:hover {
   background: rgba(13, 106, 115, 0.04);
 }
@@ -532,11 +548,17 @@ tbody tr:hover {
 
 @media (max-width: 1100px) {
   .layout {
+    display: grid;
     grid-template-columns: 1fr;
   }
 
   .form-panel {
+    flex: initial;
     position: static;
+  }
+
+  .results {
+    flex: initial;
   }
 }
 

@@ -4,22 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>UK Salary Calculator</title>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20260327b" />
+    <link rel="stylesheet" href="./styles.css?v=20260327b" />
   </head>
   <body>
     <div class="page-shell">
       <header class="hero">
-        <nav class="top-nav" aria-label="Calculators">
-          <a class="nav-link" href="./index.html">Retirement planner</a>
-          <a class="nav-link active" href="./salary.html">Salary calculator</a>
-        </nav>
-        <div>
+        <div class="hero-copy-wrap">
+          <nav class="top-nav" aria-label="Calculators">
+            <a class="nav-link" href="./index.html">Retirement planner</a>
+            <a class="nav-link active" href="./salary.html">Salary calculator</a>
+          </nav>
           <p class="eyebrow">Payroll-style take-home estimate</p>
-          <p class="hero-copy">
-            Estimate annual net pay, income tax and employee National Insurance from salary, employee pension
-            deductions and pension salary sacrifice.
-          </p>
         </div>
         <div class="hero-badge">
           <span>Official thresholds</span>
@@ -33,7 +29,7 @@
             <section class="input-group">
               <div class="section-heading">
                 <h2>Pay details</h2>
-                <p>Enter annual values before tax.</p>
+                <p>Enter gross pay before tax. Commission is entered per payment.</p>
               </div>
               <label>
                 <span>Annual salary</span>
@@ -41,6 +37,21 @@
                   <span>£</span>
                   <input type="number" name="annualSalary" min="0" step="100" value="55000" />
                 </div>
+              </label>
+              <label>
+                <span>Commission per payment</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="commissionPay" min="0" step="100" value="0" />
+                </div>
+              </label>
+              <label>
+                <span>Commission payment frequency</span>
+                <select name="commissionFrequency">
+                  <option value="monthly" selected>Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="annual">Annual</option>
+                </select>
               </label>
               <label>
                 <span>Employee pension contribution</span>
@@ -80,8 +91,8 @@
               <label>
                 <span>Tax year</span>
                 <select name="taxYear">
-                  <option value="2025_26">2025/26</option>
-                  <option value="2026_27" selected>2026/27</option>
+                  <option value="2025_26" selected>2025/26 (6 Apr 2025 to 5 Apr 2026)</option>
+                  <option value="2026_27">2026/27 (from 6 Apr 2026)</option>
                 </select>
               </label>
             </section>
@@ -91,8 +102,11 @@
             <strong>Assumptions:</strong>
             This page assumes a standard personal allowance, employee NIC category A, annualised payroll, no student
             loans, and employee pension deductions under a net pay arrangement. Salary sacrifice is entered as a
-            percentage of salary and is treated as reducing both taxable pay and NI-able pay. Private medical is treated
-            as a taxable benefit for income tax only, using the annual taxable value you enter.
+            percentage of salary and is treated as reducing both taxable pay and NI-able pay. Commission is annualised
+            from the selected payment frequency. Private medical is treated as a taxable benefit for income tax only,
+            using the annual taxable value you enter. Personal allowance tapering is estimated from the income entered
+            here, not a full adjusted net income calculation, so Gift Aid, relief-at-source pension contributions and
+            other adjusted-net-income items are not modelled. As of 30 March 2026, the current tax year is 2025/26.
           </div>
         </aside>
 
@@ -156,6 +170,6 @@
       </main>
     </div>
 
-    <script src="./salary.js"></script>
+    <script src="./salary.js?v=20260330a"></script>
   </body>
 </html>

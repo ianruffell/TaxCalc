@@ -4,22 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>UK Retirement Planner</title>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20260330a" />
+    <link rel="stylesheet" href="./styles.css?v=20260330a" />
   </head>
   <body>
     <div class="page-shell">
       <header class="hero">
-        <nav class="top-nav" aria-label="Calculators">
-          <a class="nav-link active" href="./index.html">Retirement planner</a>
-          <a class="nav-link" href="./salary.html">Salary calculator</a>
-        </nav>
         <div class="hero-copy-wrap">
+          <nav class="top-nav" aria-label="Calculators">
+            <a class="nav-link active" href="./index.html">Retirement planner</a>
+            <a class="nav-link" href="./salary.html">Salary calculator</a>
+          </nav>
           <p class="eyebrow">Retirement modelling in today's money</p>
-          <p class="hero-copy">
-            Model contributions, retirement spending, tax-free cash, state pension, income tax and investment outcomes
-            with cautious, expected and optimistic projections.
-          </p>
         </div>
         <div class="hero-badge">
           <span>UK-focused assumptions</span>
@@ -43,12 +39,36 @@
                 </select>
               </label>
               <label>
-                <span>Current age</span>
-                <input type="number" name="currentAge" min="18" max="75" value="40" />
+                <span id="current-age-label" data-single-label="Date of birth" data-couple-label="Person 1 date of birth">Date of birth</span>
+                <input type="date" name="personOneDob" value="1986-01-01" />
               </label>
               <label>
-                <span>Retirement age</span>
+                <span id="retirement-age-label" data-single-label="Retirement age" data-couple-label="Person 1 retirement age">Retirement age</span>
                 <input type="number" name="retirementAge" min="40" max="80" value="67" />
+              </label>
+              <label>
+                <span id="person-one-gender-label" data-single-label="Gender" data-couple-label="Person 1 gender">Gender</span>
+                <select name="personOneGender">
+                  <option value="female" selected>Female</option>
+                  <option value="male">Male</option>
+                  <option value="other">Other / prefer not to say</option>
+                </select>
+              </label>
+              <label class="couple-only">
+                <span>Person 2 date of birth</span>
+                <input type="date" name="personTwoDob" value="1988-01-01" />
+              </label>
+              <label class="couple-only">
+                <span>Person 2 retirement age</span>
+                <input type="number" name="partnerRetirementAge" min="40" max="80" value="67" />
+              </label>
+              <label class="couple-only">
+                <span>Person 2 gender</span>
+                <select name="personTwoGender">
+                  <option value="female">Female</option>
+                  <option value="male" selected>Male</option>
+                  <option value="other">Other / prefer not to say</option>
+                </select>
               </label>
               <label>
                 <span>Planning end age</span>
@@ -66,10 +86,17 @@
                 <p>Enter the current pension and how much you still plan to add.</p>
               </div>
               <label>
-                <span>Current pension fund value</span>
+                <span id="current-pot-label" data-single-label="Current pension fund value" data-couple-label="Person 1 pension fund value">Current pension fund value</span>
                 <div class="currency-input">
                   <span>£</span>
                   <input type="number" name="currentPot" min="0" step="1000" value="180000" />
+                </div>
+              </label>
+              <label class="couple-only">
+                <span>Person 2 pension fund value</span>
+                <div class="currency-input">
+                  <span>£</span>
+                  <input type="number" name="partnerPot" min="0" step="1000" value="120000" />
                 </div>
               </label>
               <label>
@@ -138,8 +165,8 @@
               <label>
                 <span>Tax-year basis</span>
                 <select name="taxYear">
-                  <option value="2025_26">2025/26</option>
-                  <option value="2026_27" selected>2026/27</option>
+                  <option value="2025_26" selected>2025/26 (6 Apr 2025 to 5 Apr 2026)</option>
+                  <option value="2026_27">2026/27 (from 6 Apr 2026)</option>
                 </select>
               </label>
               <label>
@@ -197,8 +224,14 @@
             <strong>Note:</strong>
             This planner is educational and uses simplified assumptions. It now estimates UK income tax on retirement
             income, but it still does not model contribution allowances, National Insurance interactions or regulated
-            financial advice. In married-couple mode it treats the plan as a household model and splits taxable
-            retirement income evenly across two spouses for tax estimation.
+            financial advice. In married-couple mode it treats the plan as a household model with separate partner
+            ages and pension pots, assumes taxable retirement income is split evenly across two spouses for tax
+            estimation, and starts the shared retirement-income phase when both partners have reached the selected
+            retirement age. Personal allowance tapering is estimated from the taxable income model here, not a full
+            adjusted net income calculation, so Gift Aid, relief-at-source pension contributions and similar items are
+            not modelled. As of 30 March 2026, the current tax year is 2025/26.
+            Retirement is assumed to start on each person's birthday anniversary.
+            Gender is stored for planning context only and does not yet change the calculations.
           </div>
         </aside>
 
@@ -220,19 +253,9 @@
               <div>
                 <p class="eyebrow">Projection</p>
               </div>
-              <p class="chart-note">Balances are shown in today's money after fees and OBR-based inflation.</p>
+              <p class="chart-note">Balances are shown in today's money after fees and OBR-based inflation, with expected potential income on the right-hand axis.</p>
             </div>
             <div id="balance-chart" class="chart-surface" aria-label="Balance chart"></div>
-          </div>
-
-          <div class="panel chart-panel">
-            <div class="chart-header">
-              <div>
-                <p class="eyebrow">Income mix</p>
-              </div>
-              <p class="chart-note">Shows after-tax spendable income from taxable sources plus tax-free savings.</p>
-            </div>
-            <div id="income-chart" class="chart-surface" aria-label="Income chart"></div>
           </div>
 
           <div class="panel table-panel">
@@ -240,20 +263,22 @@
               <div>
                 <p class="eyebrow">Timeline</p>
               </div>
-              <p class="chart-note">A condensed year-by-year view for the expected scenario.</p>
+              <p class="chart-note">A condensed year-by-year view for the expected scenario, including income and tax detail.</p>
             </div>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Age</th>
+                    <th id="age-column-heading">Age</th>
                     <th>Tax year</th>
                     <th>Opening balance</th>
                     <th>Contributions</th>
                     <th>Drawdown</th>
+                    <th>State pension</th>
+                    <th>Personal allowance</th>
                     <th>Tax</th>
-                    <th>Net income</th>
-                    <th>Closing balance</th>
+                    <th>Net income (nominal)</th>
+                    <th>Monthly income</th>
                   </tr>
                 </thead>
                 <tbody id="timeline-body"></tbody>
@@ -274,6 +299,6 @@
       </main>
     </div>
 
-    <script src="./app.js"></script>
+    <script src="./app.js?v=20260331a"></script>
   </body>
 </html>
