@@ -501,17 +501,16 @@ function projectScenario(inputs, scenario) {
   const taxUnits = getTaxUnitCount(inputs);
   const householdRetirementOffset = getHouseholdRetirementYear(inputs);
   const statePensionPerTaxUnit = inputs.statePensionIncome / taxUnits;
-  const contributionSharePerPerson = inputs.annualContribution / inputs.people.length;
-
   let pensionBalances = inputs.people.map((person) => person.currentPot);
   let savingsBalance = inputs.otherSavings;
+  let taxFreeCashBalance = 0;
   let priceIndexStart = 1;
   let contributionIndex = 1;
   let statePensionIndex = 1;
   let retirementBalanceNominal = 0;
   let investedRetirementBalanceNominal = 0;
   let retirementPriceIndex = 1;
-  let taxFreeCashNominal = 0;
+  let taxFreeCashAtRetirementNominal = 0;
   let requiredNetIncomeNominal = 0;
   let depletionAge = null;
   let totalShortfallReal = 0;
@@ -530,7 +529,9 @@ function projectScenario(inputs, scenario) {
 
     const openingPensionBalances = [...pensionBalances];
     const openingPension = openingPensionBalances.reduce((sum, balance) => sum + balance, 0);
-    const openingSavings = savingsBalance;
+    const openingSavingsBalance = savingsBalance;
+    const openingTaxFreeCashBalance = taxFreeCashBalance;
+    const openingSavings = openingSavingsBalance + openingTaxFreeCashBalance;
     const openingBalance = openingPension + openingSavings;
 
     let contributions = 0;
@@ -542,30 +543,39 @@ function projectScenario(inputs, scenario) {
     let taxPaid = 0;
     let personalAllowance = 0;
     let netTaxableIncome = 0;
+    let taxFreeCashWithdrawal = 0;
+    let savingsWithdrawalFromSavings = 0;
 
     if (!isHouseholdRetired) {
+      const activeContributorCount = personAges.filter((age, index) => age < inputs.people[index].retirementAge).length;
+      const totalContribution = activeContributorCount > 0 ? inputs.annualContribution * contributionIndex : 0;
+      const contributionSharePerActivePerson = activeContributorCount > 0 ? totalContribution / activeContributorCount : 0;
+      let taxFreeCashTakenThisYear = 0;
+
       pensionBalances = openingPensionBalances.map((balance, index) => {
         const personAge = personAges[index];
         const isWorking = personAge < inputs.people[index].retirementAge;
         const growthRate = isWorking ? nominalPreRate : nominalPostRate;
-        const personContribution = isWorking ? contributionSharePerPerson * contributionIndex : 0;
+        const personContribution = isWorking ? contributionSharePerActivePerson : 0;
         contributions += personContribution;
         let nextBalance = balance * (1 + growthRate) + personContribution;
 
         if (isWorking && personAge + 1 === inputs.people[index].retirementAge) {
           const personTaxFreeCash = nextBalance * (inputs.lumpSumPercent / 100);
-          taxFreeCashNominal += personTaxFreeCash;
+          taxFreeCashTakenThisYear += personTaxFreeCash;
           nextBalance -= personTaxFreeCash;
         }
 
         return nextBalance;
       });
-      savingsBalance = openingSavings * (1 + nominalPreRate);
+      savingsBalance = openingSavingsBalance * (1 + nominalPreRate);
+      taxFreeCashBalance = openingTaxFreeCashBalance * (1 + nominalPreRate) + taxFreeCashTakenThisYear;
 
       if (offset + 1 === householdRetirementOffset) {
         const postLumpSumPension = pensionBalances.reduce((sum, balance) => sum + balance, 0);
-        retirementBalanceNominal = postLumpSumPension + savingsBalance + taxFreeCashNominal;
+        retirementBalanceNominal = postLumpSumPension + savingsBalance + taxFreeCashBalance;
         investedRetirementBalanceNominal = postLumpSumPension + savingsBalance;
+        taxFreeCashAtRetirementNominal = taxFreeCashBalance;
         retirementPriceIndex = priceIndexEnd;
       }
     } else {
@@ -578,7 +588,24 @@ function projectScenario(inputs, scenario) {
       }, 0);
       otherIncome = inputs.otherIncome * priceIndexStart;
 
-      const requiredGrossPension = solveGrossPensionDrawdown(targetNetIncome, statePension, otherIncome, taxConfig, taxUnits);
+      const baselineTaxableIncome = estimateTaxableNetIncome(0, statePension, otherIncome, taxConfig, taxUnits);
+      taxFreeCashWithdrawal = Math.min(
+        Math.max(targetNetIncome - baselineTaxableIncome.netTaxableIncome, 0),
+        openingTaxFreeCashBalance
+      );
+      savingsWithdrawalFromSavings = Math.min(
+        Math.max(targetNetIncome - baselineTaxableIncome.netTaxableIncome - taxFreeCashWithdrawal, 0),
+        openingSavingsBalance
+      );
+      savingsWithdrawal = taxFreeCashWithdrawal + savingsWithdrawalFromSavings;
+
+      const requiredGrossPension = solveGrossPensionDrawdown(
+        Math.max(targetNetIncome - savingsWithdrawal, 0),
+        statePension,
+        otherIncome,
+        taxConfig,
+        taxUnits
+      );
       grossPensionDrawdown = Math.min(requiredGrossPension, openingPension);
       const pensionDrawdownByPerson = allocateAcrossBalances(grossPensionDrawdown, openingPensionBalances);
 
@@ -586,9 +613,6 @@ function projectScenario(inputs, scenario) {
       taxPaid = taxableIncome.tax;
       personalAllowance = taxableIncome.personalAllowance;
       netTaxableIncome = taxableIncome.netTaxableIncome;
-
-      const savingsNeeded = Math.max(targetNetIncome - netTaxableIncome, 0);
-      savingsWithdrawal = Math.min(savingsNeeded, openingSavings);
 
       const netIncome = netTaxableIncome + savingsWithdrawal;
       const shortfall = Math.max(targetNetIncome - netIncome, 0);
@@ -605,11 +629,12 @@ function projectScenario(inputs, scenario) {
       pensionBalances = openingPensionBalances.map((balance, index) =>
         Math.max(0, (balance - pensionDrawdownByPerson[index]) * (1 + nominalPostRate))
       );
-      savingsBalance = Math.max(0, (openingSavings - savingsWithdrawal) * (1 + nominalPostRate));
+      savingsBalance = Math.max(0, (openingSavingsBalance - savingsWithdrawalFromSavings) * (1 + nominalPostRate));
+      taxFreeCashBalance = Math.max(0, (openingTaxFreeCashBalance - taxFreeCashWithdrawal) * (1 + nominalPostRate));
     }
 
     const closingPension = pensionBalances.reduce((sum, balance) => sum + balance, 0);
-    const closingBalance = closingPension + savingsBalance;
+    const closingBalance = closingPension + savingsBalance + taxFreeCashBalance;
     const netIncome = netTaxableIncome + savingsWithdrawal;
     const grossIncome = grossPensionDrawdown + savingsWithdrawal + statePension + otherIncome;
     const postWithdrawalBalance =
@@ -621,6 +646,7 @@ function projectScenario(inputs, scenario) {
       taxYearLabel: getTaxYearLabel(obrProfile.startYear, offset),
       openingBalanceReal: openingBalance / priceIndexStart,
       openingPensionReal: openingPension / priceIndexStart,
+      openingTaxFreeCashReal: openingTaxFreeCashBalance / priceIndexStart,
       openingSavingsReal: openingSavings / priceIndexStart,
       contributionsReal: contributions / priceIndexStart,
       contributionsNominal: contributions,
@@ -628,6 +654,7 @@ function projectScenario(inputs, scenario) {
       grossPensionDrawdownNominal: grossPensionDrawdown,
       savingsWithdrawalReal: savingsWithdrawal / priceIndexStart,
       savingsWithdrawalNominal: savingsWithdrawal,
+      taxFreeCashWithdrawalReal: taxFreeCashWithdrawal / priceIndexStart,
       totalDrawdownReal: (grossPensionDrawdown + savingsWithdrawal) / priceIndexStart,
       statePensionReal: statePension / priceIndexStart,
       statePensionNominal: statePension,
@@ -642,6 +669,7 @@ function projectScenario(inputs, scenario) {
       taxPaidNominal: taxPaid,
       netTaxableIncomeReal: netTaxableIncome / priceIndexStart,
       netIncomeReal: netIncome / priceIndexStart,
+      postWithdrawalTaxFreeCashReal: Math.max(0, openingTaxFreeCashBalance - taxFreeCashWithdrawal) / priceIndexStart,
       postWithdrawalBalanceReal: postWithdrawalBalance / priceIndexStart,
       closingBalanceReal: closingBalance / priceIndexEnd
     });
@@ -663,7 +691,7 @@ function projectScenario(inputs, scenario) {
     years,
     retirementBalanceReal: retirementBalanceNominal / retirementPriceIndex,
     investedRetirementBalanceReal: investedRetirementBalanceNominal / retirementPriceIndex,
-    taxFreeCashReal: taxFreeCashNominal / retirementPriceIndex,
+    taxFreeCashReal: taxFreeCashAtRetirementNominal / retirementPriceIndex,
     finalBalanceReal,
     depletionAge,
     totalShortfallReal,
@@ -705,17 +733,6 @@ function buildMetricCards(expectedScenario, inputs) {
       title: inputs.householdMode === "couple" ? "First-year household tax" : "First-year income tax",
       value: formatCurrency(firstRetirementYear?.taxPaidReal || 0),
       detail: `${formatPercent(expectedScenario.firstWithdrawalRate)} pension withdrawal rate`
-    },
-    {
-      title: "Pot lasts until",
-      value:
-        expectedScenario.depletionAge
-          ? `Age ${expectedScenario.depletionAge}`
-          : inputs.householdMode === "couple"
-            ? `Ages ${getAgeLabel(inputs, inputs.finalProjectionOffset)}`
-            : `Age ${inputs.endAge}+`,
-      detail:
-        expectedScenario.depletionAge ? "Spendable income falls short from this age point" : "Funded through the plan horizon"
     }
   ];
 
@@ -801,13 +818,30 @@ function buildObrCards(inputs) {
     .join("");
 }
 
-function buildTimeline(expectedScenario) {
+function getDisplayedBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset ? year.postWithdrawalBalanceReal : year.openingBalanceReal;
+}
+
+function getDisplayedTimelinePensionBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset
+    ? Math.max(0, year.openingPensionReal - year.grossPensionDrawdownReal)
+    : year.openingPensionReal;
+}
+
+function getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset
+    ? year.postWithdrawalTaxFreeCashReal
+    : year.openingTaxFreeCashReal;
+}
+
+function buildTimeline(expectedScenario, inputs) {
   const startOffset = expectedScenario.years[0]?.offset || 0;
   const finalOffset = expectedScenario.years[expectedScenario.years.length - 1]?.offset;
+  const retirementOffsets = new Set(inputs.people.map((person) => Math.max(person.retirementAge - person.age, 0)));
 
   timelineBody.innerHTML = expectedScenario.years
     .filter((year) => {
-      if (year.offset <= startOffset + 2 || year.offset === finalOffset) {
+      if (year.offset <= startOffset + 2 || year.offset === finalOffset || retirementOffsets.has(year.offset)) {
         return true;
       }
       return (year.offset - startOffset) % 2 === 0;
@@ -817,8 +851,13 @@ function buildTimeline(expectedScenario) {
         <tr>
           <td>${year.ageLabel}</td>
           <td>${year.taxYearLabel}</td>
-          <td>${formatCurrency(year.openingBalanceReal)}</td>
-          <td>${year.contributionsNominal > 0 ? formatCurrency(year.contributionsNominal) : "—"}</td>
+          <td>${formatCurrency(getDisplayedTimelinePensionBalanceReal(year, inputs))}</td>
+          <td>${
+            getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs) > 0
+              ? formatCurrency(getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs))
+              : "—"
+          }</td>
+          <td>${year.contributionsReal > 0 ? formatCurrency(year.contributionsReal) : "—"}</td>
           <td>${year.totalDrawdownReal > 0 ? formatCurrency(year.totalDrawdownReal) : "—"}</td>
           <td>${year.statePensionNominal > 0 ? formatCurrency(year.statePensionNominal) : "—"}</td>
           <td>${year.personalAllowanceNominal > 0 ? formatCurrency(year.personalAllowanceNominal) : "—"}</td>
@@ -836,11 +875,7 @@ function drawLineChart(container, scenarios, inputs) {
   const width = 900;
   const height = 340;
   const padding = { top: 20, right: 74, bottom: 44, left: 74 };
-  const allBalances = scenarios.flatMap((scenario) =>
-    scenario.years.map((year) =>
-      year.offset >= inputs.householdRetirementOffset ? year.postWithdrawalBalanceReal : year.openingBalanceReal
-    )
-  );
+  const allBalances = scenarios.flatMap((scenario) => scenario.years.map((year) => getDisplayedBalanceReal(year, inputs)));
   const expectedScenario = scenarios.find((scenario) => scenario.key === "expected") || scenarios[0];
   const allPotentialIncome = expectedScenario.years.map((year) => year.grossIncomeReal);
   const startingAssets = inputs.people.reduce((sum, person) => sum + person.currentPot, 0) + inputs.otherSavings;
@@ -882,8 +917,7 @@ function drawLineChart(container, scenarios, inputs) {
     .map((scenario) => {
       const d = scenario.years
         .map((year, index) => {
-          const chartBalance =
-            year.offset >= inputs.householdRetirementOffset ? year.postWithdrawalBalanceReal : year.openingBalanceReal;
+          const chartBalance = getDisplayedBalanceReal(year, inputs);
           return `${index === 0 ? "M" : "L"} ${xScale(year.offset)} ${balanceYScale(chartBalance)}`;
         })
         .join(" ");
@@ -1014,7 +1048,7 @@ function updateApp() {
   buildMetricCards(expectedScenario, inputs);
   buildScenarioCards(scenarios);
   buildObrCards(inputs);
-  buildTimeline(expectedScenario);
+  buildTimeline(expectedScenario, inputs);
   drawLineChart(balanceChart, scenarios, inputs);
   savePlannerValues();
 }
