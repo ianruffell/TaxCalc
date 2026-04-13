@@ -1,13 +1,15 @@
 const SALARY_DEFAULTS = {
   annualSalary: 55000,
+  commissionPay: 0,
+  commissionFrequency: "monthly",
   employeePension: 2750,
   salarySacrificePercent: 4.5,
   privateMedicalBenefit: 0,
   taxRegion: "rUK",
-  taxYear: "2026_27"
+  taxYear: "2025_26"
 };
 
-const STRING_FIELDS = new Set(["taxRegion", "taxYear"]);
+const STRING_FIELDS = new Set(["commissionFrequency", "taxRegion", "taxYear"]);
 
 const TAX_CONFIGS = {
   "2025_26": {
@@ -124,6 +126,30 @@ function formatPercent(value) {
   return `${value.toFixed(1)}%`;
 }
 
+function getCommissionMultiplier(frequency) {
+  switch (frequency) {
+    case "quarterly":
+      return 4;
+    case "annual":
+      return 1;
+    case "monthly":
+    default:
+      return 12;
+  }
+}
+
+function formatFrequencyLabel(frequency) {
+  switch (frequency) {
+    case "quarterly":
+      return "Quarterly";
+    case "annual":
+      return "Annual";
+    case "monthly":
+    default:
+      return "Monthly";
+  }
+}
+
 function setCookie(name, value) {
   document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${COOKIE_MAX_AGE}; path=/; SameSite=Lax`;
 }
@@ -168,6 +194,9 @@ function getInputs() {
   }
 
   const annualSalary = Math.max(0, values.annualSalary || 0);
+  const commissionFrequency = values.commissionFrequency || SALARY_DEFAULTS.commissionFrequency;
+  const commissionPay = Math.max(0, values.commissionPay || 0);
+  const annualCommission = commissionPay * getCommissionMultiplier(commissionFrequency);
   const salarySacrificePercent = clamp(values.salarySacrificePercent || 0, 0, 100);
   const salarySacrifice = annualSalary * (salarySacrificePercent / 100);
   const remainingSalary = Math.max(annualSalary - salarySacrifice, 0);
@@ -176,6 +205,9 @@ function getInputs() {
 
   return {
     annualSalary,
+    commissionPay,
+    commissionFrequency,
+    annualCommission,
     salarySacrificePercent,
     salarySacrifice,
     employeePension,
@@ -222,14 +254,15 @@ function calculateSalaryFromInputs(inputs) {
   const taxConfig = TAX_CONFIGS[inputs.taxYear]?.[inputs.taxRegion] || TAX_CONFIGS[SALARY_DEFAULTS.taxYear].rUK;
   const niConfig = NI_CONFIGS[inputs.taxYear] || NI_CONFIGS[SALARY_DEFAULTS.taxYear];
 
-  const taxableCashPay = Math.max(inputs.annualSalary - inputs.salarySacrifice - inputs.employeePension, 0);
+  const grossCashEarnings = inputs.annualSalary + inputs.annualCommission;
+  const taxableCashPay = Math.max(grossCashEarnings - inputs.salarySacrifice - inputs.employeePension, 0);
   const taxablePay = taxableCashPay + inputs.privateMedicalBenefit;
-  const niablePay = Math.max(inputs.annualSalary - inputs.salarySacrifice, 0);
+  const niablePay = Math.max(grossCashEarnings - inputs.salarySacrifice, 0);
   const taxResult = calculateIncomeTax(taxablePay, taxConfig);
   const taxWithoutBenefit = calculateIncomeTax(taxableCashPay, taxConfig);
   const employeeNI = calculateEmployeeNI(niablePay, niConfig);
   const takeHomePay = Math.max(
-    inputs.annualSalary - inputs.salarySacrifice - inputs.employeePension - taxResult.tax - employeeNI,
+    grossCashEarnings - inputs.salarySacrifice - inputs.employeePension - taxResult.tax - employeeNI,
     0
   );
   const totalPensionFunding = inputs.employeePension + inputs.salarySacrifice;
@@ -240,6 +273,7 @@ function calculateSalaryFromInputs(inputs) {
     niConfig,
     taxRegionLabel: taxConfig.label,
     personalAllowance: taxResult.personalAllowance,
+    grossCashEarnings,
     taxableCashPay,
     taxablePay,
     niablePay,
@@ -248,7 +282,7 @@ function calculateSalaryFromInputs(inputs) {
     employeeNI,
     takeHomePay,
     totalPensionFunding,
-    effectiveTaxRate: inputs.annualSalary > 0 ? ((taxResult.tax + employeeNI) / inputs.annualSalary) * 100 : 0
+    effectiveTaxRate: grossCashEarnings > 0 ? ((taxResult.tax + employeeNI) / grossCashEarnings) * 100 : 0
   };
 }
 
@@ -261,7 +295,7 @@ function buildMetricCards(result) {
     {
       title: "Take-home pay",
       value: formatCurrency(result.takeHomePay),
-      detail: `${formatPercent(result.effectiveTaxRate)} of gross salary lost to tax and NI`
+      detail: `${formatPercent(result.effectiveTaxRate)} of gross earnings lost to tax and NI`
     },
     {
       title: "Income tax",
@@ -390,8 +424,10 @@ function buildSuggestions(result) {
 }
 
 function buildBreakdownList(result) {
+  const commissionLabel = formatFrequencyLabel(result.inputs.commissionFrequency);
   const rows = [
     { label: "Gross salary", value: result.inputs.annualSalary },
+    { label: `Commission (${commissionLabel})`, value: result.inputs.annualCommission },
     { label: "Less salary sacrifice", value: -result.inputs.salarySacrifice },
     { label: "Less employee pension contribution", value: -result.inputs.employeePension },
     { label: "Taxable cash pay", value: result.taxableCashPay },
@@ -416,8 +452,10 @@ function buildBreakdownList(result) {
 }
 
 function buildMonthlyTable(result) {
+  const commissionLabel = formatFrequencyLabel(result.inputs.commissionFrequency);
   const rows = [
     ["Gross salary", result.inputs.annualSalary],
+    [`Commission (${commissionLabel})`, result.inputs.annualCommission],
     ["Salary sacrifice", result.inputs.salarySacrifice],
     ["Employee pension", result.inputs.employeePension],
     ["Private medical taxable value", result.inputs.privateMedicalBenefit],
@@ -507,7 +545,7 @@ function drawSacrificeImpactChart(result) {
   const height = 340;
   const padding = { top: 20, right: 24, bottom: 54, left: 74 };
   const maxPercent = points[points.length - 1]?.percent || 20;
-  const total = Math.max(result.inputs.annualSalary, 1);
+  const total = Math.max(result.grossCashEarnings, 1);
   const xScale = (value) => padding.left + (value / Math.max(maxPercent, 1)) * (width - padding.left - padding.right);
   const yScale = (value) => height - padding.bottom - (value / total) * (height - padding.top - padding.bottom);
 

@@ -1,9 +1,14 @@
 const DEFAULTS = {
-  currentAge: 40,
+  personOneDob: "1986-01-01",
   retirementAge: 67,
+  partnerRetirementAge: 67,
   endAge: 95,
   statePensionAge: 67,
   currentPot: 180000,
+  personTwoDob: "1988-01-01",
+  partnerPot: 120000,
+  personOneGender: "female",
+  personTwoGender: "male",
   annualContribution: 12000,
   otherSavings: 25000,
   lumpSumPercent: 25,
@@ -15,13 +20,22 @@ const DEFAULTS = {
   fees: 0.6,
   householdMode: "single",
   taxRegion: "rUK",
-  taxYear: "2026_27",
+  taxYear: "2025_26",
   taxThresholdMode: "frozen",
   longRunInflation: 2.0,
   longRunEarnings: 2.4
 };
 
-const STRING_FIELDS = new Set(["householdMode", "taxRegion", "taxYear", "taxThresholdMode"]);
+const STRING_FIELDS = new Set([
+  "householdMode",
+  "taxRegion",
+  "taxYear",
+  "taxThresholdMode",
+  "personOneDob",
+  "personTwoDob",
+  "personOneGender",
+  "personTwoGender"
+]);
 
 const SCENARIOS = [
   { key: "cautious", label: "Cautious", tone: "cautious", growthShift: -1.6, incomeShift: -0.06 },
@@ -105,6 +119,7 @@ const COLORS = {
   optimistic: "#ce6d4f",
   taxedIncome: "#0d6a73",
   savingsIncome: "#ce6d4f",
+  potentialIncome: "#6f4bb3",
   grid: "rgba(63, 72, 87, 0.12)",
   axis: "#5d6574",
   shortfall: "#9c4b33"
@@ -116,13 +131,47 @@ const metricsGrid = document.getElementById("metrics-grid");
 const scenarioGrid = document.getElementById("scenario-grid");
 const obrGrid = document.getElementById("obr-grid");
 const balanceChart = document.getElementById("balance-chart");
-const incomeChart = document.getElementById("income-chart");
 const timelineBody = document.getElementById("timeline-body");
+const ageColumnHeading = document.getElementById("age-column-heading");
+const householdModeField = form.elements.namedItem("householdMode");
 const PLANNER_COOKIE_NAME = "retirecalc_planner";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
+}
+
+function parseIsoDate(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+function calculateAgeOnDate(dob, referenceDate) {
+  let age = referenceDate.getUTCFullYear() - dob.getUTCFullYear();
+  const beforeBirthday =
+    referenceDate.getUTCMonth() < dob.getUTCMonth() ||
+    (referenceDate.getUTCMonth() === dob.getUTCMonth() && referenceDate.getUTCDate() < dob.getUTCDate());
+  if (beforeBirthday) {
+    age -= 1;
+  }
+  return age;
 }
 
 function roundCurrency(value) {
@@ -187,6 +236,23 @@ function loadPlannerValues() {
   }
 }
 
+function syncHouseholdModeUi(mode) {
+  const isCouple = mode === "couple";
+  form.classList.toggle("is-couple", isCouple);
+  form.dataset.householdMode = mode;
+  document.querySelectorAll(".couple-only").forEach((element) => {
+    element.setAttribute("aria-hidden", String(!isCouple));
+  });
+
+  document.querySelectorAll("[data-single-label][data-couple-label]").forEach((element) => {
+    element.textContent = mode === "couple" ? element.dataset.coupleLabel : element.dataset.singleLabel;
+  });
+
+  if (ageColumnHeading) {
+    ageColumnHeading.textContent = mode === "couple" ? "Ages" : "Age";
+  }
+}
+
 function getInputs() {
   const data = new FormData(form);
   const values = {};
@@ -195,18 +261,66 @@ function getInputs() {
     values[key] = STRING_FIELDS.has(key) ? rawValue : Number(rawValue);
   }
 
-  const currentAge = clamp(values.currentAge || DEFAULTS.currentAge, 18, 75);
+  const householdMode = values.householdMode || DEFAULTS.householdMode;
+  const referenceDate = new Date();
+  const personOneDobValue = values.personOneDob || DEFAULTS.personOneDob;
+  const personTwoDobValue = values.personTwoDob || DEFAULTS.personTwoDob;
+  const personOneDob = parseIsoDate(personOneDobValue) || parseIsoDate(DEFAULTS.personOneDob);
+  const personTwoDob = parseIsoDate(personTwoDobValue) || parseIsoDate(DEFAULTS.personTwoDob);
+  const currentAge = clamp(calculateAgeOnDate(personOneDob, referenceDate), 18, 75);
+  const partnerAge = clamp(calculateAgeOnDate(personTwoDob, referenceDate), 18, 75);
   const retirementAge = clamp(values.retirementAge || DEFAULTS.retirementAge, currentAge + 1, 80);
-  const endAge = clamp(values.endAge || DEFAULTS.endAge, retirementAge + 1, 100);
+  const partnerRetirementAge = clamp(
+    values.partnerRetirementAge || DEFAULTS.partnerRetirementAge,
+    partnerAge + 1,
+    80
+  );
+  const latestRetirementAge = householdMode === "couple" ? Math.max(retirementAge, partnerRetirementAge) : retirementAge;
+  const endAge = clamp(values.endAge || DEFAULTS.endAge, latestRetirementAge + 1, 100);
   const statePensionAge = clamp(values.statePensionAge || DEFAULTS.statePensionAge, 60, 80);
+  const people =
+    householdMode === "couple"
+      ? [
+          {
+            key: "personOne",
+            label: "Person 1",
+            age: currentAge,
+            retirementAge,
+            gender: values.personOneGender || DEFAULTS.personOneGender,
+            currentPot: Math.max(0, values.currentPot || 0)
+          },
+          {
+            key: "personTwo",
+            label: "Person 2",
+            age: partnerAge,
+            retirementAge: partnerRetirementAge,
+            gender: values.personTwoGender || DEFAULTS.personTwoGender,
+            currentPot: Math.max(0, values.partnerPot || 0)
+          }
+        ]
+      : [
+          {
+            key: "personOne",
+            label: "Person 1",
+            age: currentAge,
+            retirementAge,
+            gender: values.personOneGender || DEFAULTS.personOneGender,
+            currentPot: Math.max(0, values.currentPot || 0)
+          }
+        ];
+  const householdRetirementOffset = Math.max(...people.map((person) => Math.max(person.retirementAge - person.age, 0)));
+  const finalProjectionOffset = Math.max(...people.map((person) => Math.max(endAge - person.age, 0)));
 
   return {
     ...values,
     currentAge,
+    partnerAge,
     retirementAge,
+    partnerRetirementAge,
     endAge,
     statePensionAge,
     currentPot: Math.max(0, values.currentPot || 0),
+    partnerPot: Math.max(0, values.partnerPot || 0),
     annualContribution: Math.max(0, values.annualContribution || 0),
     otherSavings: Math.max(0, values.otherSavings || 0),
     lumpSumPercent: clamp(values.lumpSumPercent || 0, 0, 25),
@@ -216,12 +330,19 @@ function getInputs() {
     preGrowth: clamp(values.preGrowth || 0, 0, 12),
     postGrowth: clamp(values.postGrowth || 0, 0, 12),
     fees: clamp(values.fees || 0, 0, 5),
-    householdMode: values.householdMode || DEFAULTS.householdMode,
+    householdMode,
+    personOneDob: personOneDobValue,
+    personTwoDob: personTwoDobValue,
+    personOneGender: values.personOneGender || DEFAULTS.personOneGender,
+    personTwoGender: values.personTwoGender || DEFAULTS.personTwoGender,
     taxRegion: values.taxRegion || DEFAULTS.taxRegion,
     taxYear: values.taxYear || DEFAULTS.taxYear,
     taxThresholdMode: values.taxThresholdMode || DEFAULTS.taxThresholdMode,
     longRunInflation: clamp(values.longRunInflation || DEFAULTS.longRunInflation, 0, 10),
-    longRunEarnings: clamp(values.longRunEarnings || DEFAULTS.longRunEarnings, 0, 10)
+    longRunEarnings: clamp(values.longRunEarnings || DEFAULTS.longRunEarnings, 0, 10),
+    people,
+    householdRetirementOffset,
+    finalProjectionOffset
   };
 }
 
@@ -302,6 +423,23 @@ function getTaxUnitCount(inputs) {
   return inputs.householdMode === "couple" ? 2 : 1;
 }
 
+function getAgeLabel(inputs, offset) {
+  const ages = inputs.people.map((person) => person.age + offset);
+  return inputs.householdMode === "couple" ? ages.join(" / ") : String(ages[0]);
+}
+
+function getHouseholdRetirementYear(inputs) {
+  return inputs.householdRetirementOffset;
+}
+
+function allocateAcrossBalances(amount, balances) {
+  const total = balances.reduce((sum, balance) => sum + balance, 0);
+  if (total <= 0 || amount <= 0) {
+    return balances.map(() => 0);
+  }
+  return balances.map((balance) => amount * (balance / total));
+}
+
 function estimateTaxableNetIncome(pensionDrawdown, statePension, otherIncome, taxConfig, taxUnits = 1) {
   const grossTaxableIncome = pensionDrawdown + statePension + otherIncome;
   const incomePerTaxUnit = grossTaxableIncome / taxUnits;
@@ -361,33 +499,39 @@ function projectScenario(inputs, scenario) {
   const nominalPreRate = nominalNetRate(inputs.preGrowth + scenario.growthShift, inputs.fees);
   const nominalPostRate = nominalNetRate(inputs.postGrowth + scenario.growthShift, inputs.fees);
   const taxUnits = getTaxUnitCount(inputs);
-
-  let pensionBalance = inputs.currentPot;
+  const householdRetirementOffset = getHouseholdRetirementYear(inputs);
+  const statePensionPerTaxUnit = inputs.statePensionIncome / taxUnits;
+  let pensionBalances = inputs.people.map((person) => person.currentPot);
   let savingsBalance = inputs.otherSavings;
+  let taxFreeCashBalance = 0;
   let priceIndexStart = 1;
   let contributionIndex = 1;
   let statePensionIndex = 1;
   let retirementBalanceNominal = 0;
   let investedRetirementBalanceNominal = 0;
   let retirementPriceIndex = 1;
-  let taxFreeCashNominal = 0;
+  let taxFreeCashAtRetirementNominal = 0;
+  let requiredNetIncomeNominal = 0;
   let depletionAge = null;
   let totalShortfallReal = 0;
   let totalTaxPaidReal = 0;
   let avgNetIncomeRealAccumulator = 0;
   let retirementYears = 0;
 
-  for (let offset = 0; offset <= inputs.endAge - inputs.currentAge; offset += 1) {
-    const age = inputs.currentAge + offset;
-    const isRetired = age >= inputs.retirementAge;
+  for (let offset = 0; offset <= inputs.finalProjectionOffset; offset += 1) {
+    const personAges = inputs.people.map((person) => person.age + offset);
+    const isHouseholdRetired = offset >= householdRetirementOffset;
     const inflationRate = getInflationRate(inputs, offset);
     const earningsRate = getEarningsRate(inputs, offset);
     const statePensionUprating = getStatePensionUprating(inputs, offset);
     const taxConfig = getScaledTaxConfig(inputs, priceIndexStart);
     const priceIndexEnd = priceIndexStart * (1 + inflationRate);
 
-    const openingPension = pensionBalance;
-    const openingSavings = savingsBalance;
+    const openingPensionBalances = [...pensionBalances];
+    const openingPension = openingPensionBalances.reduce((sum, balance) => sum + balance, 0);
+    const openingSavingsBalance = savingsBalance;
+    const openingTaxFreeCashBalance = taxFreeCashBalance;
+    const openingSavings = openingSavingsBalance + openingTaxFreeCashBalance;
     const openingBalance = openingPension + openingSavings;
 
     let contributions = 0;
@@ -397,34 +541,78 @@ function projectScenario(inputs, scenario) {
     let otherIncome = 0;
     let targetNetIncome = 0;
     let taxPaid = 0;
+    let personalAllowance = 0;
     let netTaxableIncome = 0;
+    let taxFreeCashWithdrawal = 0;
+    let savingsWithdrawalFromSavings = 0;
 
-    if (!isRetired) {
-      contributions = inputs.annualContribution * contributionIndex;
-      pensionBalance = openingPension * (1 + nominalPreRate) + contributions;
-      savingsBalance = openingSavings * (1 + nominalPreRate);
+    if (!isHouseholdRetired) {
+      const activeContributorCount = personAges.filter((age, index) => age < inputs.people[index].retirementAge).length;
+      const totalContribution = activeContributorCount > 0 ? inputs.annualContribution * contributionIndex : 0;
+      const contributionSharePerActivePerson = activeContributorCount > 0 ? totalContribution / activeContributorCount : 0;
+      let taxFreeCashTakenThisYear = 0;
 
-      if (age + 1 === inputs.retirementAge) {
-        retirementBalanceNominal = pensionBalance + savingsBalance;
-        taxFreeCashNominal = pensionBalance * (inputs.lumpSumPercent / 100);
-        pensionBalance -= taxFreeCashNominal;
-        investedRetirementBalanceNominal = pensionBalance + savingsBalance;
+      pensionBalances = openingPensionBalances.map((balance, index) => {
+        const personAge = personAges[index];
+        const isWorking = personAge < inputs.people[index].retirementAge;
+        const growthRate = isWorking ? nominalPreRate : nominalPostRate;
+        const personContribution = isWorking ? contributionSharePerActivePerson : 0;
+        contributions += personContribution;
+        let nextBalance = balance * (1 + growthRate) + personContribution;
+
+        if (isWorking && personAge + 1 === inputs.people[index].retirementAge) {
+          const personTaxFreeCash = nextBalance * (inputs.lumpSumPercent / 100);
+          taxFreeCashTakenThisYear += personTaxFreeCash;
+          nextBalance -= personTaxFreeCash;
+        }
+
+        return nextBalance;
+      });
+      savingsBalance = openingSavingsBalance * (1 + nominalPreRate);
+      taxFreeCashBalance = openingTaxFreeCashBalance * (1 + nominalPreRate) + taxFreeCashTakenThisYear;
+
+      if (offset + 1 === householdRetirementOffset) {
+        const postLumpSumPension = pensionBalances.reduce((sum, balance) => sum + balance, 0);
+        retirementBalanceNominal = postLumpSumPension + savingsBalance + taxFreeCashBalance;
+        investedRetirementBalanceNominal = postLumpSumPension + savingsBalance;
+        taxFreeCashAtRetirementNominal = taxFreeCashBalance;
         retirementPriceIndex = priceIndexEnd;
       }
     } else {
-      targetNetIncome = inputs.targetIncome * priceIndexStart * (1 + scenario.incomeShift);
-      statePension = age >= inputs.statePensionAge ? inputs.statePensionIncome * statePensionIndex : 0;
+      if (requiredNetIncomeNominal === 0) {
+        requiredNetIncomeNominal = inputs.targetIncome * priceIndexStart * (1 + scenario.incomeShift);
+      }
+      targetNetIncome = requiredNetIncomeNominal;
+      statePension = personAges.reduce((sum, age) => {
+        return sum + (age >= inputs.statePensionAge ? statePensionPerTaxUnit * statePensionIndex : 0);
+      }, 0);
       otherIncome = inputs.otherIncome * priceIndexStart;
 
-      const requiredGrossPension = solveGrossPensionDrawdown(targetNetIncome, statePension, otherIncome, taxConfig, taxUnits);
+      const baselineTaxableIncome = estimateTaxableNetIncome(0, statePension, otherIncome, taxConfig, taxUnits);
+      taxFreeCashWithdrawal = Math.min(
+        Math.max(targetNetIncome - baselineTaxableIncome.netTaxableIncome, 0),
+        openingTaxFreeCashBalance
+      );
+      savingsWithdrawalFromSavings = Math.min(
+        Math.max(targetNetIncome - baselineTaxableIncome.netTaxableIncome - taxFreeCashWithdrawal, 0),
+        openingSavingsBalance
+      );
+      savingsWithdrawal = taxFreeCashWithdrawal + savingsWithdrawalFromSavings;
+
+      const requiredGrossPension = solveGrossPensionDrawdown(
+        Math.max(targetNetIncome - savingsWithdrawal, 0),
+        statePension,
+        otherIncome,
+        taxConfig,
+        taxUnits
+      );
       grossPensionDrawdown = Math.min(requiredGrossPension, openingPension);
+      const pensionDrawdownByPerson = allocateAcrossBalances(grossPensionDrawdown, openingPensionBalances);
 
       const taxableIncome = estimateTaxableNetIncome(grossPensionDrawdown, statePension, otherIncome, taxConfig, taxUnits);
       taxPaid = taxableIncome.tax;
+      personalAllowance = taxableIncome.personalAllowance;
       netTaxableIncome = taxableIncome.netTaxableIncome;
-
-      const savingsNeeded = Math.max(targetNetIncome - netTaxableIncome, 0);
-      savingsWithdrawal = Math.min(savingsNeeded, openingSavings);
 
       const netIncome = netTaxableIncome + savingsWithdrawal;
       const shortfall = Math.max(targetNetIncome - netIncome, 0);
@@ -435,43 +623,67 @@ function projectScenario(inputs, scenario) {
       retirementYears += 1;
 
       if (shortfall > 0 && depletionAge === null) {
-        depletionAge = age;
+        depletionAge = getAgeLabel(inputs, offset);
       }
 
-      pensionBalance = Math.max(0, (openingPension - grossPensionDrawdown) * (1 + nominalPostRate));
-      savingsBalance = Math.max(0, (openingSavings - savingsWithdrawal) * (1 + nominalPostRate));
+      pensionBalances = openingPensionBalances.map((balance, index) =>
+        Math.max(0, (balance - pensionDrawdownByPerson[index]) * (1 + nominalPostRate))
+      );
+      savingsBalance = Math.max(0, (openingSavingsBalance - savingsWithdrawalFromSavings) * (1 + nominalPostRate));
+      taxFreeCashBalance = Math.max(0, (openingTaxFreeCashBalance - taxFreeCashWithdrawal) * (1 + nominalPostRate));
     }
 
-    const closingBalance = pensionBalance + savingsBalance;
+    const closingPension = pensionBalances.reduce((sum, balance) => sum + balance, 0);
+    const closingBalance = closingPension + savingsBalance + taxFreeCashBalance;
     const netIncome = netTaxableIncome + savingsWithdrawal;
     const grossIncome = grossPensionDrawdown + savingsWithdrawal + statePension + otherIncome;
+    const postWithdrawalBalance =
+      openingPension - grossPensionDrawdown + Math.max(0, openingSavings - savingsWithdrawal);
 
     years.push({
-      age,
+      offset,
+      ageLabel: getAgeLabel(inputs, offset),
       taxYearLabel: getTaxYearLabel(obrProfile.startYear, offset),
       openingBalanceReal: openingBalance / priceIndexStart,
       openingPensionReal: openingPension / priceIndexStart,
+      openingTaxFreeCashReal: openingTaxFreeCashBalance / priceIndexStart,
       openingSavingsReal: openingSavings / priceIndexStart,
       contributionsReal: contributions / priceIndexStart,
+      contributionsNominal: contributions,
       grossPensionDrawdownReal: grossPensionDrawdown / priceIndexStart,
+      grossPensionDrawdownNominal: grossPensionDrawdown,
       savingsWithdrawalReal: savingsWithdrawal / priceIndexStart,
+      savingsWithdrawalNominal: savingsWithdrawal,
+      taxFreeCashWithdrawalReal: taxFreeCashWithdrawal / priceIndexStart,
       totalDrawdownReal: (grossPensionDrawdown + savingsWithdrawal) / priceIndexStart,
       statePensionReal: statePension / priceIndexStart,
+      statePensionNominal: statePension,
       otherIncomeReal: otherIncome / priceIndexStart,
+      otherIncomeNominal: otherIncome,
       grossIncomeReal: grossIncome / priceIndexStart,
       targetNetIncomeReal: targetNetIncome / priceIndexStart,
+      targetNetIncomeNominal: targetNetIncome,
+      netIncomeNominal: netIncome,
+      personalAllowanceNominal: personalAllowance,
       taxPaidReal: taxPaid / priceIndexStart,
+      taxPaidNominal: taxPaid,
       netTaxableIncomeReal: netTaxableIncome / priceIndexStart,
       netIncomeReal: netIncome / priceIndexStart,
+      postWithdrawalTaxFreeCashReal: Math.max(0, openingTaxFreeCashBalance - taxFreeCashWithdrawal) / priceIndexStart,
+      postWithdrawalBalanceReal: postWithdrawalBalance / priceIndexStart,
       closingBalanceReal: closingBalance / priceIndexEnd
     });
+
+    if (isHouseholdRetired && requiredNetIncomeNominal > 0) {
+      requiredNetIncomeNominal *= 1 + inflationRate;
+    }
 
     priceIndexStart = priceIndexEnd;
     contributionIndex *= 1 + earningsRate;
     statePensionIndex *= 1 + statePensionUprating;
   }
 
-  const firstRetirementYear = years.find((year) => year.age === inputs.retirementAge);
+  const firstRetirementYear = years.find((year) => year.offset === householdRetirementOffset);
   const finalBalanceReal = years[years.length - 1]?.closingBalanceReal || 0;
 
   return {
@@ -479,7 +691,7 @@ function projectScenario(inputs, scenario) {
     years,
     retirementBalanceReal: retirementBalanceNominal / retirementPriceIndex,
     investedRetirementBalanceReal: investedRetirementBalanceNominal / retirementPriceIndex,
-    taxFreeCashReal: taxFreeCashNominal / retirementPriceIndex,
+    taxFreeCashReal: taxFreeCashAtRetirementNominal / retirementPriceIndex,
     finalBalanceReal,
     depletionAge,
     totalShortfallReal,
@@ -494,15 +706,18 @@ function projectScenario(inputs, scenario) {
 }
 
 function buildMetricCards(expectedScenario, inputs) {
-  const yearsToRetirement = inputs.retirementAge - inputs.currentAge;
-  const firstRetirementYear = expectedScenario.years.find((year) => year.age === inputs.retirementAge);
+  const yearsToRetirement = inputs.householdRetirementOffset;
+  const firstRetirementYear = expectedScenario.years.find((year) => year.offset === inputs.householdRetirementOffset);
   const subjectLabel = inputs.householdMode === "couple" ? "Household" : "Your";
 
   const metrics = [
     {
       title: `${subjectLabel} invested assets at retirement`,
       value: formatCurrency(expectedScenario.investedRetirementBalanceReal),
-      detail: `${yearsToRetirement} years until retirement`
+      detail:
+        inputs.householdMode === "couple"
+          ? `${yearsToRetirement} years until both partners reach retirement`
+          : `${yearsToRetirement} years until retirement`
     },
     {
       title: "Tax-free cash",
@@ -518,11 +733,6 @@ function buildMetricCards(expectedScenario, inputs) {
       title: inputs.householdMode === "couple" ? "First-year household tax" : "First-year income tax",
       value: formatCurrency(firstRetirementYear?.taxPaidReal || 0),
       detail: `${formatPercent(expectedScenario.firstWithdrawalRate)} pension withdrawal rate`
-    },
-    {
-      title: "Pot lasts until",
-      value: expectedScenario.depletionAge ? `Age ${expectedScenario.depletionAge}` : `Age ${inputs.endAge}+`,
-      detail: expectedScenario.depletionAge ? "Spendable income falls short from this age" : "Funded through the plan horizon"
     }
   ];
 
@@ -608,28 +818,52 @@ function buildObrCards(inputs) {
     .join("");
 }
 
-function buildTimeline(expectedScenario) {
-  const startAge = expectedScenario.years[0]?.age || 0;
-  const finalAge = expectedScenario.years[expectedScenario.years.length - 1]?.age;
+function getDisplayedBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset ? year.postWithdrawalBalanceReal : year.openingBalanceReal;
+}
+
+function getDisplayedTimelinePensionBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset
+    ? Math.max(0, year.openingPensionReal - year.grossPensionDrawdownReal)
+    : year.openingPensionReal;
+}
+
+function getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs) {
+  return year.offset >= inputs.householdRetirementOffset
+    ? year.postWithdrawalTaxFreeCashReal
+    : year.openingTaxFreeCashReal;
+}
+
+function buildTimeline(expectedScenario, inputs) {
+  const startOffset = expectedScenario.years[0]?.offset || 0;
+  const finalOffset = expectedScenario.years[expectedScenario.years.length - 1]?.offset;
+  const retirementOffsets = new Set(inputs.people.map((person) => Math.max(person.retirementAge - person.age, 0)));
 
   timelineBody.innerHTML = expectedScenario.years
     .filter((year) => {
-      if (year.age <= startAge + 2 || year.age === finalAge) {
+      if (year.offset <= startOffset + 2 || year.offset === finalOffset || retirementOffsets.has(year.offset)) {
         return true;
       }
-      return (year.age - startAge) % 2 === 0;
+      return (year.offset - startOffset) % 2 === 0;
     })
     .map(
       (year) => `
         <tr>
-          <td>${year.age}</td>
+          <td>${year.ageLabel}</td>
           <td>${year.taxYearLabel}</td>
-          <td>${formatCurrency(year.openingBalanceReal)}</td>
+          <td>${formatCurrency(getDisplayedTimelinePensionBalanceReal(year, inputs))}</td>
+          <td>${
+            getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs) > 0
+              ? formatCurrency(getDisplayedTimelineTaxFreeCashBalanceReal(year, inputs))
+              : "—"
+          }</td>
           <td>${year.contributionsReal > 0 ? formatCurrency(year.contributionsReal) : "—"}</td>
           <td>${year.totalDrawdownReal > 0 ? formatCurrency(year.totalDrawdownReal) : "—"}</td>
+          <td>${year.statePensionNominal > 0 ? formatCurrency(year.statePensionNominal) : "—"}</td>
+          <td>${year.personalAllowanceNominal > 0 ? formatCurrency(year.personalAllowanceNominal) : "—"}</td>
           <td>${year.taxPaidReal > 0 ? formatCurrency(year.taxPaidReal) : "—"}</td>
-          <td>${year.netIncomeReal > 0 ? formatCurrency(year.netIncomeReal) : "—"}</td>
-          <td>${formatCurrency(year.closingBalanceReal)}</td>
+          <td>${year.netIncomeNominal > 0 ? formatCurrency(year.netIncomeNominal) : "—"}</td>
+          <td>${year.netIncomeNominal > 0 ? formatCurrency(year.netIncomeNominal / 12) : "—"}</td>
         </tr>
       `
     )
@@ -640,56 +874,75 @@ function buildTimeline(expectedScenario) {
 function drawLineChart(container, scenarios, inputs) {
   const width = 900;
   const height = 340;
-  const padding = { top: 20, right: 24, bottom: 44, left: 74 };
-  const allBalances = scenarios.flatMap((scenario) => scenario.years.map((year) => year.closingBalanceReal));
-  const maxBalance = Math.max(...allBalances, inputs.currentPot + inputs.otherSavings, 1);
-  const ageMin = inputs.currentAge;
-  const ageMax = inputs.endAge;
+  const padding = { top: 20, right: 74, bottom: 44, left: 74 };
+  const allBalances = scenarios.flatMap((scenario) => scenario.years.map((year) => getDisplayedBalanceReal(year, inputs)));
+  const expectedScenario = scenarios.find((scenario) => scenario.key === "expected") || scenarios[0];
+  const allPotentialIncome = expectedScenario.years.map((year) => year.grossIncomeReal);
+  const startingAssets = inputs.people.reduce((sum, person) => sum + person.currentPot, 0) + inputs.otherSavings;
+  const maxBalance = Math.max(...allBalances, startingAssets, 1);
+  const maxPotentialIncome = Math.max(...allPotentialIncome, inputs.targetIncome, 1);
+  const offsetMin = 0;
+  const offsetMax = inputs.finalProjectionOffset;
 
-  const xScale = (age) =>
-    padding.left + ((age - ageMin) / Math.max(ageMax - ageMin, 1)) * (width - padding.left - padding.right);
-  const yScale = (value) =>
+  const xScale = (offset) =>
+    padding.left + ((offset - offsetMin) / Math.max(offsetMax - offsetMin, 1)) * (width - padding.left - padding.right);
+  const balanceYScale = (value) =>
     height - padding.bottom - (value / maxBalance) * (height - padding.top - padding.bottom);
+  const incomeYScale = (value) =>
+    height - padding.bottom - (value / maxPotentialIncome) * (height - padding.top - padding.bottom);
 
   const gridLines = [];
   for (let i = 0; i <= 5; i += 1) {
     const value = (maxBalance / 5) * i;
-    const y = yScale(value);
+    const y = balanceYScale(value);
+    const incomeValue = (maxPotentialIncome / 5) * i;
     gridLines.push(
       `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="${COLORS.grid}" />` +
-        `<text x="${padding.left - 12}" y="${y + 4}" text-anchor="end" fill="${COLORS.axis}" font-size="12">${formatCompactCurrency(value)}</text>`
+        `<text x="${padding.left - 12}" y="${y + 4}" text-anchor="end" fill="${COLORS.axis}" font-size="12">${formatCompactCurrency(value)}</text>` +
+        `<text x="${width - 12}" y="${y + 4}" text-anchor="end" fill="${COLORS.potentialIncome}" font-size="12">${formatCompactCurrency(incomeValue)}</text>`
     );
   }
 
   const ageTicks = [];
-  for (let age = ageMin; age <= ageMax; age += 5) {
-    const x = xScale(age);
+  for (let offset = offsetMin; offset <= offsetMax; offset += 5) {
+    const x = xScale(offset);
+    const tickLabel = getAgeLabel(inputs, offset);
     ageTicks.push(
       `<line x1="${x}" y1="${height - padding.bottom}" x2="${x}" y2="${padding.top}" stroke="${COLORS.grid}" />` +
-        `<text x="${x}" y="${height - 16}" text-anchor="middle" fill="${COLORS.axis}" font-size="12">${age}</text>`
+        `<text x="${x}" y="${height - 16}" text-anchor="middle" fill="${COLORS.axis}" font-size="12">${tickLabel}</text>`
     );
   }
 
   const paths = scenarios
     .map((scenario) => {
       const d = scenario.years
-        .map((year, index) => `${index === 0 ? "M" : "L"} ${xScale(year.age)} ${yScale(year.closingBalanceReal)}`)
+        .map((year, index) => {
+          const chartBalance = getDisplayedBalanceReal(year, inputs);
+          return `${index === 0 ? "M" : "L"} ${xScale(year.offset)} ${balanceYScale(chartBalance)}`;
+        })
         .join(" ");
       return `<path d="${d}" fill="none" stroke="${COLORS[scenario.key]}" stroke-width="4" stroke-linecap="round" />`;
     })
     .join("");
+  const incomePath = expectedScenario.years
+    .map((year, index) => `${index === 0 ? "M" : "L"} ${xScale(year.offset)} ${incomeYScale(year.grossIncomeReal)}`)
+    .join(" ");
 
-  const retirementMarker = xScale(inputs.retirementAge);
+  const retirementMarker = xScale(inputs.householdRetirementOffset);
   container.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Projected pension balance chart">
       <rect x="0" y="0" width="${width}" height="${height}" rx="24" fill="rgba(255,255,255,0.44)" />
       ${gridLines.join("")}
       ${ageTicks.join("")}
       <line x1="${retirementMarker}" y1="${padding.top}" x2="${retirementMarker}" y2="${height - padding.bottom}" stroke="rgba(31,36,48,0.28)" stroke-dasharray="6 6" />
-      <text x="${retirementMarker + 8}" y="${padding.top + 12}" fill="${COLORS.axis}" font-size="12">Retirement</text>
+      <text x="${retirementMarker + 8}" y="${padding.top + 12}" fill="${COLORS.axis}" font-size="12">${
+        inputs.householdMode === "couple" ? "Shared retirement" : "Retirement"
+      }</text>
       ${paths}
+      <path d="${incomePath}" fill="none" stroke="${COLORS.potentialIncome}" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 6" />
       <line x1="${padding.left}" y1="${height - padding.bottom}" x2="${width - padding.right}" y2="${height - padding.bottom}" stroke="${COLORS.axis}" />
       <line x1="${padding.left}" y1="${padding.top}" x2="${padding.left}" y2="${height - padding.bottom}" stroke="${COLORS.axis}" />
+      <line x1="${width - padding.right}" y1="${padding.top}" x2="${width - padding.right}" y2="${height - padding.bottom}" stroke="${COLORS.potentialIncome}" />
     </svg>
     <div class="chart-legend">
       ${scenarios
@@ -702,12 +955,16 @@ function drawLineChart(container, scenarios, inputs) {
           `
         )
         .join("")}
+      <span class="legend-item">
+        <span class="legend-swatch" style="background:${COLORS.potentialIncome}"></span>
+        Expected potential income
+      </span>
     </div>
   `;
 }
 
 function drawSpendableIncomeChart(container, expectedScenario, inputs) {
-  const retirementYears = expectedScenario.years.filter((year) => year.age >= inputs.retirementAge);
+  const retirementYears = expectedScenario.years.filter((year) => year.offset >= inputs.householdRetirementOffset);
   const width = 900;
   const height = 340;
   const padding = { top: 20, right: 24, bottom: 44, left: 74 };
@@ -750,7 +1007,7 @@ function drawSpendableIncomeChart(container, expectedScenario, inputs) {
       }
 
       const targetY = yScale(year.targetNetIncomeReal);
-      const tickLabel = retirementYears.length > 9 && index % 2 === 1 ? "" : year.age;
+      const tickLabel = retirementYears.length > 9 && index % 2 === 1 ? "" : year.ageLabel;
 
       return `
         ${segments.join("")}
@@ -784,15 +1041,15 @@ function drawSpendableIncomeChart(container, expectedScenario, inputs) {
 
 function updateApp() {
   const inputs = getInputs();
+  syncHouseholdModeUi(inputs.householdMode);
   const scenarios = SCENARIOS.map((scenario) => projectScenario(inputs, scenario));
   const expectedScenario = scenarios.find((scenario) => scenario.key === "expected");
 
   buildMetricCards(expectedScenario, inputs);
   buildScenarioCards(scenarios);
   buildObrCards(inputs);
-  buildTimeline(expectedScenario);
+  buildTimeline(expectedScenario, inputs);
   drawLineChart(balanceChart, scenarios, inputs);
-  drawSpendableIncomeChart(incomeChart, expectedScenario, inputs);
   savePlannerValues();
 }
 
@@ -810,6 +1067,16 @@ function resetDefaults() {
 form.addEventListener("input", updateApp);
 form.addEventListener("change", updateApp);
 resetButton.addEventListener("click", resetDefaults);
+
+if (householdModeField) {
+  const syncFromField = () => {
+    syncHouseholdModeUi(householdModeField.value || DEFAULTS.householdMode);
+  };
+
+  householdModeField.addEventListener("input", syncFromField);
+  householdModeField.addEventListener("change", syncFromField);
+  syncFromField();
+}
 
 if (loadPlannerValues()) {
   updateApp();
